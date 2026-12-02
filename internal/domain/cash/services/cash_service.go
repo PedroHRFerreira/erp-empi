@@ -566,9 +566,26 @@ func parsePaidAtAt(value string, now time.Time) (time.Time, error) {
 
 func (s *CashService) DailyEntries(ctx context.Context, day time.Time) ([]entities.CashEntry, error) {
 	start := businessDay(day)
-	end := start.AddDate(0, 0, 1)
-	var entries []entities.CashEntry
-	err := s.db.WithContext(ctx).Where("occurred_at >= ? AND occurred_at < ?", start, end).Order("occurred_at asc, created_at asc").Find(&entries).Error
+	return s.entriesInPeriod(ctx, start, start.AddDate(0, 0, 1))
+}
+
+func (s *CashService) MonthlyEntries(ctx context.Context, month time.Time) ([]entities.CashEntry, error) {
+	start := time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, month.Location())
+	return s.entriesInPeriod(ctx, start, start.AddDate(0, 1, 0))
+}
+
+func (s *CashService) entriesInPeriod(ctx context.Context, start, end time.Time) ([]entities.CashEntry, error) {
+	entries := make([]entities.CashEntry, 0)
+	err := s.db.WithContext(ctx).
+		Where("(occurred_at >= ? AND occurred_at < ?) OR (occurred_at IS NULL AND created_at >= ? AND created_at < ?)", start.UTC(), end.UTC(), start.UTC(), end.UTC()).
+		Order("COALESCE(occurred_at, created_at) asc, created_at asc").
+		Find(&entries).Error
+	// Older ledger entries may only have a creation timestamp.
+	for i := range entries {
+		if entries[i].OccurredAt.IsZero() {
+			entries[i].OccurredAt = entries[i].CreatedAt
+		}
+	}
 	return entries, err
 }
 

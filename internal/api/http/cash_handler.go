@@ -3,11 +3,21 @@ package http
 import (
 	nethttp "net/http"
 	"time"
+	_ "time/tzdata"
 
 	cashservices "github.com/empi-autocenter/erp-empi/internal/domain/cash/services"
 	"github.com/empi-autocenter/erp-empi/internal/domain/entities"
+	"github.com/empi-autocenter/erp-empi/internal/shared/apperrors"
 	"github.com/labstack/echo/v4"
 )
+
+var cashLocation = func() *time.Location {
+	location, err := time.LoadLocation("America/Sao_Paulo")
+	if err != nil {
+		panic(err)
+	}
+	return location
+}()
 
 type CashHandler struct{ cash *cashservices.CashService }
 
@@ -135,11 +145,11 @@ func (h *CashHandler) CancelPurchase(c echo.Context) error {
 	return c.JSON(nethttp.StatusOK, row)
 }
 func (h *CashHandler) DailyEntries(c echo.Context) error {
-	day := time.Now()
+	day := time.Now().In(cashLocation)
 	if value := c.QueryParam("date"); value != "" {
-		parsed, err := time.ParseInLocation("2006-01-02", value, time.Local)
+		parsed, err := time.ParseInLocation("2006-01-02", value, cashLocation)
 		if err != nil {
-			return writeError(c, err)
+			return writeError(c, apperrors.ErrInvalidInput)
 		}
 		day = parsed
 	}
@@ -149,6 +159,18 @@ func (h *CashHandler) DailyEntries(c echo.Context) error {
 	}
 	return c.JSON(nethttp.StatusOK, entries)
 }
+func (h *CashHandler) MonthlyEntries(c echo.Context) error {
+	month, err := time.ParseInLocation("2006-01", c.QueryParam("month"), cashLocation)
+	if err != nil {
+		return writeError(c, apperrors.ErrInvalidInput)
+	}
+	entries, err := h.cash.MonthlyEntries(c.Request().Context(), month)
+	if err != nil {
+		return writeError(c, err)
+	}
+	return c.JSON(nethttp.StatusOK, entries)
+}
+
 func (h *CashHandler) PayableAlerts(c echo.Context) error {
 	alerts, err := h.cash.PayableAlerts(c.Request().Context(), time.Now())
 	if err != nil {

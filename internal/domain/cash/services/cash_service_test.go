@@ -332,3 +332,39 @@ func TestBalancesApplySignedOutflowsAndExcludeCash(t *testing.T) {
 		t.Fatalf("cash movements leaked into non-cash balances: %#v", balances)
 	}
 }
+
+func TestMonthlyEntriesKeepHistoryAcrossYearBoundary(t *testing.T) {
+	service, db := newCashTestService(t)
+	ctx := context.Background()
+	location := time.FixedZone("São Paulo", -3*60*60)
+	january := time.Date(2027, time.January, 1, 0, 0, 0, 0, location)
+	entries := []entities.CashEntry{
+		{Type: "in", PaymentMethod: entities.PaymentMethodPix, AmountCents: 1500, OccurredAt: january.Add(-time.Second).UTC()},
+		{Type: "out", PaymentMethod: entities.PaymentMethodDebitCard, AmountCents: -500, OccurredAt: january.UTC()},
+		{Type: "in", PaymentMethod: entities.PaymentMethodCreditCard, AmountCents: 700, OccurredAt: january.AddDate(0, 0, 1).UTC()},
+		{Type: "in", PaymentMethod: entities.PaymentMethodCash, AmountCents: 900, OccurredAt: january.AddDate(0, 1, 0).UTC()},
+	}
+	if err := db.Create(&entries).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	if err := db.Model(&entries[0]).Updates(map[string]any{
+		"occurred_at": nil,
+		"created_at":  entries[0].OccurredAt,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	december, err := service.MonthlyEntries(ctx, january.AddDate(0, -1, 0))
+	if err != nil || len(december) != 1 || december[0].ID != entries[0].ID || !december[0].OccurredAt.Equal(january.Add(-time.Second)) {
+		t.Fatalf("expected December to retain its last entry, got %#v, err=%v", december, err)
+	}
+	month, err := service.MonthlyEntries(ctx, january)
+	if err != nil || len(month) != 2 || month[0].ID != entries[1].ID || month[1].ID != entries[2].ID {
+		t.Fatalf("expected only January entries, got %#v, err=%v", month, err)
+	}
+	day, err := service.DailyEntries(ctx, january)
+	if err != nil || len(day) != 1 || day[0].ID != entries[1].ID {
+		t.Fatalf("expected only the first day's entry, got %#v, err=%v", day, err)
+	}
+}

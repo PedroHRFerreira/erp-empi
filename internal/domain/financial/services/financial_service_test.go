@@ -56,12 +56,9 @@ func TestRealizedExpensesCombinesOnlyPaidOutflowsWithoutDuplication(t *testing.T
 	if pendingTotal != 0 || len(pendingRows) != 0 {
 		t.Fatalf("pending installments must not be realized: total=%d rows=%+v", pendingTotal, pendingRows)
 	}
-	paid, err := cash.PayInstallment(ctx, purchase.Installments[0].ID, entities.PaymentMethodDebitCard)
+	stockPaidAt := start.AddDate(0, 0, 5)
+	paid, err := cash.PayInstallmentAt(ctx, purchase.Installments[0].ID, entities.PaymentMethodDebitCard, stockPaidAt.Format(time.RFC3339))
 	if err != nil {
-		t.Fatal(err)
-	}
-	// Keep the paid installment inside the fixture period regardless of today's date.
-	if err := db.Model(paid).Update("paid_at", start.AddDate(0, 0, 3)).Error; err != nil {
 		t.Fatal(err)
 	}
 

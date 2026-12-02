@@ -88,6 +88,7 @@ func NewServer(cfg *config.Config, container *dig.Container) *echo.Echo {
 	private.POST("/cash/adjustments", cashHandler.AddAdjustment)
 	private.GET("/cash/payables", cashHandler.PendingInstallments)
 	private.GET("/cash/daily-entries", cashHandler.DailyEntries)
+	private.GET("/cash/monthly-entries", cashHandler.MonthlyEntries)
 	private.GET("/payables", cashHandler.PendingInstallments)
 	private.GET("/payables/alerts", cashHandler.PayableAlerts)
 	private.POST("/cash/purchases", cashHandler.CreatePurchase)

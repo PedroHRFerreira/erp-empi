@@ -1,39 +1,28 @@
-import type { ICashBalances, ICashEntry } from '../../server/contracts/types'
+import type { ICashEntry } from '../../server/contracts/types'
 
-type PaymentMethod = ICashEntry['paymentMethod']
+const businessDate = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'America/Sao_Paulo',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+})
 
-const paymentMethods: PaymentMethod[] = ['cash', 'pix', 'debit_card', 'credit_card']
-
-const emptyBalances: ICashBalances = {
-  pixCents: 0,
-  debitCardCents: 0,
-  creditCardCents: 0,
+export function cashBusinessDate(now = new Date()) {
+  return businessDate.format(now)
 }
 
-export function calculateCashSummary(
-  entries: ICashEntry[],
-  openingCashCents = 0,
-  balances: ICashBalances = emptyBalances,
-) {
-  const dailyTotals = Object.fromEntries(paymentMethods.map((method) => [method, 0])) as Record<PaymentMethod, number>
+export function calculateCashSummary(entries: ICashEntry[]) {
+  const totals = { cash: 0, pix: 0, debit_card: 0, credit_card: 0 }
+  let incomeCents = 0
+  let expenseCents = 0
 
   for (const entry of entries) {
-    dailyTotals[entry.paymentMethod] += entry.amountCents
+    if (Object.hasOwn(totals, entry.paymentMethod)) {
+      totals[entry.paymentMethod] += entry.amountCents
+    }
+    incomeCents += Math.max(0, entry.amountCents)
+    expenseCents += Math.max(0, -entry.amountCents)
   }
 
-  const dailyResultCents = Object.values(dailyTotals).reduce((sum, value) => sum + value, 0)
-  const totals: Record<PaymentMethod, number> = {
-    cash: dailyTotals.cash,
-    pix: balances.pixCents,
-    debit_card: balances.debitCardCents,
-    credit_card: balances.creditCardCents,
-  }
-  const nonCashBalanceCents = balances.pixCents + balances.debitCardCents + balances.creditCardCents
-
-  return {
-    totals,
-    dailyTotals,
-    dailyResultCents,
-    availableBalanceCents: openingCashCents + dailyTotals.cash + nonCashBalanceCents,
-  }
+  return { totals, incomeCents, expenseCents, resultCents: incomeCents - expenseCents }
 }

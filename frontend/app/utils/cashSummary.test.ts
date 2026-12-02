@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ICashEntry } from '../../server/contracts/types'
-import { calculateCashSummary } from './cashSummary'
+import { calculateCashSummary, cashBusinessDate } from './cashSummary'
 
 function entry(paymentMethod: ICashEntry['paymentMethod'], amountCents: number): ICashEntry {
   return {
@@ -16,38 +16,28 @@ function entry(paymentMethod: ICashEntry['paymentMethod'], amountCents: number):
 }
 
 describe('cash summary', () => {
-  it('keeps the daily result while displaying accumulated non-cash balances', () => {
-    const summary = calculateCashSummary([
-      entry('cash', 4_500),
-      entry('pix', -12_995),
-    ], 127_138, {
-      pixCents: 80_000,
-      debitCardCents: 20_000,
-      creditCardCents: 10_000,
+  it('shows zero before the first movement of the month', () => {
+    expect(calculateCashSummary([])).toEqual({
+      totals: { cash: 0, pix: 0, debit_card: 0, credit_card: 0 },
+      incomeCents: 0,
+      expenseCents: 0,
+      resultCents: 0,
     })
-
-    expect(summary.totals).toEqual({
-      cash: 4_500,
-      pix: 80_000,
-      debit_card: 20_000,
-      credit_card: 10_000,
-    })
-    expect(summary.dailyTotals.pix).toBe(-12_995)
-    expect(summary.dailyResultCents).toBe(-8_495)
-    expect(summary.availableBalanceCents).toBe(241_638)
   })
 
-  it('does not add todays non-cash entries on top of accumulated balances', () => {
-    const summary = calculateCashSummary([
-      entry('pix', 15_000),
-      entry('debit_card', 5_000),
-    ], 30_000, {
-      pixCents: 40_000,
-      debitCardCents: 25_000,
-      creditCardCents: 10_000,
-    })
+  it('calculates signed monthly totals separately from the daily result', () => {
+    const today = [entry('cash', 4_500), entry('pix', -12_995)]
+    const month = calculateCashSummary([entry('pix', 20_000), entry('debit_card', 5_000), ...today])
 
-    expect(summary.dailyResultCents).toBe(20_000)
-    expect(summary.availableBalanceCents).toBe(105_000)
+    expect(month.totals).toEqual({ cash: 4_500, pix: 7_005, debit_card: 5_000, credit_card: 0 })
+    expect(month.incomeCents).toBe(29_500)
+    expect(month.expenseCents).toBe(12_995)
+    expect(month.resultCents).toBe(16_505)
+    expect(calculateCashSummary(today).resultCents).toBe(-8_495)
+  })
+
+  it('changes months at midnight in São Paulo', () => {
+    expect(cashBusinessDate(new Date('2026-12-01T02:59:59Z'))).toBe('2026-11-30')
+    expect(cashBusinessDate(new Date('2026-12-01T03:00:00Z'))).toBe('2026-12-01')
   })
 })
